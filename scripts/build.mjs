@@ -482,6 +482,7 @@ async function nfl(errors) {
 const CFBD = 'https://api.collegefootballdata.com';
 const tz = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto' }).format(new Date(iso));
 let CFB = null;
+export let CFB_ROWS = []; // every college player-game row, reused by the TD picks
 // Teams, season schedule with scores, betting lines and SP+ ratings from CFBD. Shared by the props and the game cards.
 export async function cfbData(errors) {
   if (CFB) return CFB;
@@ -572,6 +573,7 @@ async function ncaaf(errors) {
   const by = new Map();
   for (const r of players) { const k = `${norm(r.name)}|${norm(r.school)}`; if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
   for (const v of by.values()) v.sort((a, b) => b.date.localeCompare(a.date));
+  CFB_ROWS = players;
   DEBUG.ncaafStats = { season, weeksLoaded: weeks.length, playerRows: players.length, players: by.size };
 
   // PropLine uses full names ("Alabama Crimson Tide"); CFBD uses the school ("Alabama"). Longest school name that prefixes the full name wins.
