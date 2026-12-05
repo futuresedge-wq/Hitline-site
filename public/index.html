@@ -78,6 +78,23 @@ button,select,input{font:inherit;color:inherit}
 .res i.no{background:var(--miss);color:var(--onmiss)}
 .res i.wait{border:1px dashed var(--mut);color:var(--mut)}
 .reslist{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(360px,1fr))}
+.tdbox{display:grid;gap:12px;min-width:0}
+.tdbox>*{min-width:0}.tdbox .chips{display:flex;flex-wrap:wrap;gap:8px}
+.tdlist{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr))}
+@media (max-width:640px){.tdlist{grid-template-columns:1fr}}
+.td{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:10px;min-width:0;position:relative}
+.td .star{position:relative;z-index:2;inset:auto}.td-h>div{min-width:0}
+.td-h{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start}
+.td-rk{font:800 20px/1 'Bricolage Grotesque',sans-serif;color:var(--mut);min-width:26px}
+.td-p{font:800 30px/1 'Bricolage Grotesque',sans-serif;text-align:right}.td-p small{display:block;font-size:11px;font-weight:600;line-height:1.3;font-family:inherit;color:var(--mut);letter-spacing:.02em}
+.td-bar{height:8px;border-radius:6px;background:var(--card2);position:relative;overflow:hidden}
+.td-bar i{position:absolute;inset:0 auto 0 0;border-radius:6px;background:var(--acc)}
+.td-bar b{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--tx);opacity:.7}
+.td-why{margin:0;padding-left:18px;display:grid;gap:4px;font-size:14px}
+.td-f{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
+.tag{display:inline-block;font-size:11px;font-weight:700;line-height:1;padding:4px 7px;border-radius:6px;background:var(--card2);color:var(--tx);margin-left:6px;vertical-align:middle}
+.tag.v{background:var(--hit);color:var(--onmiss)}.tag.b{background:var(--acc);color:var(--onacc)}
+
 @media (max-width:640px){.reslist{grid-template-columns:1fr}}
 #picksBox{margin:14px 0 6px}
 #picksBox[hidden]{display:none}
@@ -269,6 +286,7 @@ button,select,input{font:inherit;color:inherit}
   <div id="banner" class="mut"></div>
   <div id="grid" class="list"></div>
   <section id="record" class="rec" hidden aria-label="Track record"></section>
+  <section id="tdbox" class="tdbox" hidden aria-label="TD picks"></section>
 
   <div class="foot">Hit rates describe past games and do not predict results. Stats come from the NHL, ESPN (NBA), nflverse, MLB and College Football Data, matchup notes are computed from those stats and are not predictions, lines from PropLine and injuries from ESPN, so they can lag official team reports. 19+ in Ontario. If gambling stops being fun, ConnexOntario offers free support at 1-866-531-2600.</div>
 </div>
@@ -308,8 +326,8 @@ button,select,input{font:inherit;color:inherit}
 const SPORTS={nhl:'NHL',nba:'NBA',nfl:'NFL',mlb:'MLB',ncaaf:'NCAAF'};
 let LOGOS={};
 const SPLITS=[['l5','L5'],['l10','L10'],['l20','L20'],['home','Home'],['away','Away']];
-const TABS=[['games','Games'],['cheat','Cheatsheet'],['all','All props'],['rec','Record'],['slip','My slip']];
-let GAMES=[],DB=[],ERR='',UPDATED=null,HIST=null,HISTERR='';
+const TABS=[['games','Games'],['td','TD picks'],['cheat','Cheatsheet'],['all','All props'],['rec','Record'],['slip','My slip']];
+let GAMES=[],TDS=[],DB=[],ERR='',UPDATED=null,HIST=null,HISTERR='';
 const fmtTime=iso=>new Date(iso).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"});
 
 function why(p,split,line){
@@ -448,9 +466,9 @@ function render(){
   $('sports').hidden=S.tab==='rec'||S.tab==='slip'; // both views span every sport
   $('sides').hidden=S.tab==='slip';
   $('minHit').value=String(S.minHit);$('sort').value=S.sort;$('oMin').value=S.oMin;$('oMax').value=S.oMax;
-  const isG=S.tab==='games';
-  $('gcards').hidden=!isG;
-  if(isG){['filters','banner','grid','record','picksBox','games'].forEach(id=>$(id).hidden=true);renderGames();return}
+  const isG=S.tab==='games',isTd=S.tab==='td';
+  $('gcards').hidden=!isG;$('tdbox').hidden=!isTd;
+  if(isG||isTd){['filters','banner','grid','record','picksBox','games'].forEach(id=>$(id).hidden=true);if(isTd){$('sports').hidden=true;$('sides').hidden=true;renderTds()}else renderGames();return}
   const isRec=S.tab==='rec';
   $('filters').hidden=isRec;$('banner').hidden=isRec;$('grid').hidden=isRec;$('record').hidden=!isRec;
   if(isRec){$('picksBox').hidden=true;$('games').hidden=true;renderRecord();return}
@@ -521,6 +539,37 @@ function render(){
   bind($('grid'));
 }
 
+/* TD picks: ranked by the build's touchdown model (role, team scoring, opponent, injuries), not by recent TDs alone */
+S.td={sport:'nfl',sort:'prob',value:false};
+function renderTds(){
+  const T=S.td,el=$('tdbox'),now=Date.now();
+  const have=k=>TDS.some(x=>x.sport===k&&new Date(x.start)>now);
+  if(!have(T.sport)&&have(T.sport==='nfl'?'ncaaf':'nfl'))T.sport=T.sport==='nfl'?'ncaaf':'nfl';
+  let L=TDS.filter(x=>x.sport===T.sport&&new Date(x.start)>now);
+  if(T.value)L=L.filter(x=>x.prob-x.imp>=3);
+  L.sort((a,b)=>T.sort==='value'?(b.prob-b.imp)-(a.prob-a.imp):b.prob-a.prob);
+  const chip=(k,v,l)=>`<button class="chip${T[k]===v?' on':''}" aria-pressed="${T[k]===v}" data-tk="${k}" data-tv="${v}">${l}</button>`;
+  let h=`<div><h2>TD picks</h2><div class="mut">Who is most likely to score, from a touchdown model: each player's share of his team's carries and targets, his share of its touchdowns (a sign of goal-line work), how many points his team is expected to score in this game, how many TDs the opponent allows, and extra work when a teammate at his position is ruled out. His own recent TDs only nudge it.</div></div>
+    <div class="chips">${chip('sport','nfl','NFL')}${chip('sport','ncaaf','College')}<span style="width:8px"></span>${chip('sort','prob','Most likely')}${chip('sort','value','Best value')}<button class="chip${T.value?' on':''}" aria-pressed="${T.value}" data-tv2="1">Model beats the odds</button></div>`;
+  if(!TDS.length)h+=`<div class="card">TD picks show up after the next data update.</div>`;
+  else if(!L.length)h+=`<div class="card">${T.value?'No player has a model chance clearly above his odds right now.':'No anytime touchdown lines for upcoming games yet. They usually post a few days before kickoff.'}</div>`;
+  else h+=`<div class="tdlist">${L.slice(0,60).map((x,i)=>{
+    const d=x.prob-x.imp,saved=S.slip.includes(x.id),inDb=DB.some(p=>p.id===x.id),best=(x.books||[]).filter(b=>!REF.test(b.book)).sort((a,b)=>dec(b.odds)-dec(a.odds))[0];
+    const role=[x.pos,x.carS?x.carS+'% carries':'',x.tgtS?x.tgtS+'% targets':'',x.teamPts?'team '+x.teamPts+' pts':''].filter(Boolean).join(' · ');
+    return `<article class="td"><div class="td-h"><span class="td-rk">${i+1}</span>
+      <div>${inDb?`<button class="rowlink" data-open="${esc(x.id)}">${esc(x.player)}</button>`:`<b>${esc(x.player)}</b>`}${x.boost&&x.boost.length?'<span class="tag b">Teammate out</span>':''}${d>=3?'<span class="tag v">Value</span>':''}
+      <div class="mut">${logo(x.sport,x.team)}${esc(x.team)} ${x.home?'vs':'@'} ${logo(x.sport,x.opp)}${esc(x.opp)} · ${esc(fmtTime(x.start))}</div>${role?`<div class="mut" style="font-size:13px">${esc(role)}</div>`:''}</div>
+      <div class="td-p">${Math.round(x.prob)}%<small>TD chance</small></div></div>
+      <div class="td-bar" role="img" aria-label="Model ${Math.round(x.prob)}%, odds imply ${Math.round(x.imp)}%"><i style="width:${Math.min(100,x.prob)}%"></i><b style="left:${Math.min(99,x.imp)}%"></b></div>
+      <ul class="td-why">${(x.why||[]).map(w=>`<li>${esc(w)}</li>`).join('')}</ul>
+      <div class="td-f"><span><b>${fmtOdds(best?best.odds:x.odds)}</b>${best?` <span class="mut">${esc(shortBook(best.book))}</span>`:''} <span class="mut">· odds imply ${Math.round(x.imp)}%</span></span>
+      <span style="display:flex;align-items:center;gap:8px"><span class="edge" style="color:${d>=0?'var(--hit)':'var(--miss)'}">${d>=0?'+':''}${d.toFixed(1)} pts vs odds</span>${inDb?`<button class="star" data-save="${esc(x.id)}" aria-pressed="${saved}" aria-label="${saved?'Remove from':'Save to'} slip">${starSvg}</button>`:''}</span></div></article>`}).join('')}</div>`;
+  h+=`<div class="mut" style="font-size:12px">The bar shows the model's chance; the thin line marks what the odds imply. Expected TDs (λ) become a chance with 1 − e<sup>−λ</sup>. Sportsbooks build a large margin into touchdown prices, so most players sit below their odds. College picks use yardage and TD shares because college data has no carries, targets or injury report. This is an estimate, not a prediction. 19+ in Ontario. ConnexOntario: 1-866-531-2600.</div>`;
+  el.innerHTML=h;
+  el.querySelectorAll('[data-tk]').forEach(b=>b.onclick=()=>{T[b.dataset.tk]=b.dataset.tv;renderTds()});
+  el.querySelectorAll('[data-tv2]').forEach(b=>b.onclick=()=>{T.value=!T.value;renderTds()});
+  bind(el);
+}
 const dayLabel=d=>new Date(d+'T12:00:00').toLocaleDateString([],{weekday:'long',month:'short',day:'numeric'});
 function resRow(x){
   const cls=x.res==='hit'?'ok':x.res==='miss'?'no':'wait',sym=x.res==='hit'?'✓':x.res==='miss'?'✕':'…';
@@ -886,7 +935,7 @@ async function load(){
     if(!r.ok)throw new Error('Data file not found yet. Run the Build data and deploy workflow once.');
     const d=await r.json();
     if((!d.props||!d.props.length)&&(!d.games||!d.games.length))throw new Error('No props or games available right now. '+(d.errors||[]).join(' '));
-    LOGOS=d.logos||{};DB=d.props||[];GAMES=d.games||[];UPDATED=new Date(d.updated);stamp();loadHist();
+    LOGOS=d.logos||{};DB=d.props||[];GAMES=d.games||[];TDS=d.tds||[];UPDATED=new Date(d.updated);stamp();loadHist();
     const have=[...DB,...GAMES].map(x=>x.sport);
     if(have.length&&!have.includes(S.sport))S.sport=have[0];
   }catch(e){ERR=e.message;render();return}
